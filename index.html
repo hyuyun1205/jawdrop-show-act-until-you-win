@@ -135,25 +135,41 @@
     }
 
     @keyframes charadesTimeWarning {
-      0%, 100% { background-color: rgba(184, 51, 42, 0.08); }
-      50% { background-color: rgba(184, 51, 42, 0.48); }
+      0%, 100% { background-color: transparent; }
+      50% { background-color: rgba(184, 51, 42, 0.24); }
     }
 
-    /* 比手畫腳倒數警示：固定在整個視窗上方閃爍，題目與答案區都會一起變紅。 */
-    #view-charades.charades-time-warning::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: 9998;
-      pointer-events: none;
+    #view-charades.charades-time-warning {
       animation: charadesTimeWarning 650ms ease-in-out infinite;
     }
 
+    /* 比手畫腳左右半屏觸碰回饋 */
+    #charadesStageBox .charades-touch-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 50%;
+      z-index: 1;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 100ms ease;
+    }
+    #charadesStageBox #charadesLeftTouchZone { left: 0; border-radius: 1rem 0 0 1rem; }
+    #charadesStageBox #charadesRightTouchZone { right: 0; border-radius: 0 1rem 1rem 0; }
+    #charadesStageBox #charadesLeftTouchZone.charades-touch-flash { background: rgba(34, 197, 94, 0.48); }
+    #charadesStageBox #charadesRightTouchZone.charades-touch-flash { background: rgba(220, 38, 38, 0.48); }
+    #charadesStageBox #charadesCurrentCatBadge,
+    #charadesStageBox #charadesWordDisplay,
+    #charadesStageBox #charadesCircleCrossBadge { position: relative; z-index: 2; pointer-events: none; }
+
     @media (prefers-reduced-motion: reduce) {
-      #view-charades.charades-time-warning::after {
+      #view-charades.charades-time-warning {
         animation: none;
-        background-color: rgba(184, 51, 42, 0.32);
+        background-color: rgba(184, 51, 42, 0.18);
       }
+      #charadesStageBox .charades-touch-zone { transition: none; }
     }
   </style>
 </head>
@@ -592,15 +608,17 @@
             </div>
 
             <div id="charadesStageBox" class="relative mt-4 flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-[#1E1A17] bg-[#FAF6EE] px-4 py-6 sm:py-8">
+              <button id="charadesLeftTouchZone" type="button" class="charades-touch-zone" aria-label="左半邊：答對" onclick="charadesTouchAnswer('correct')"></button>
+              <button id="charadesRightTouchZone" type="button" class="charades-touch-zone" aria-label="右半邊：答錯" onclick="charadesTouchAnswer('wrong')"></button>
               <div class="absolute right-3 top-3 z-10 flex items-center gap-1.5">
                 <button
                   id="charadesMotionBtn"
                   type="button"
                   onclick="toggleCharadesMotionSensor()"
                   class="poster-btn rounded-xl bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-black text-[#1E1A17]"
-                  title="手機感應：面朝上或朝下答對、左右傾斜跳過"
+                  title="手機左右傾斜：左邊答對、右邊答錯；也可直接觸碰題目左右半邊"
                 >
-                  📱 翻轉感應：關
+                  📱 左右感應：關
                 </button>
                 <button
                   id="charadesExpandBtn"
@@ -1743,7 +1761,7 @@
       }
       const motionBtn = document.getElementById("charadesMotionBtn");
       if (motionBtn) {
-        motionBtn.textContent = state.charades.motionEnabled ? "📱 翻轉感應：開" : "📱 翻轉感應：關";
+        motionBtn.textContent = state.charades.motionEnabled ? "📱 左右感應：開" : "📱 左右感應：關";
         motionBtn.classList.toggle("bg-[#C47D2B]", state.charades.motionEnabled);
         motionBtn.classList.toggle("text-[#FAF6EE]", state.charades.motionEnabled);
         motionBtn.classList.toggle("bg-[#F4EFE6]", !state.charades.motionEnabled);
@@ -1904,6 +1922,22 @@
       nextCharadesWord(true);
     }
 
+    // 左半邊觸碰＝答對；右半邊觸碰＝答錯，並短暫顯示對應顏色。
+    function charadesTouchAnswer(result) {
+      const zoneId = result === "correct" ? "charadesLeftTouchZone" : "charadesRightTouchZone";
+      const zone = document.getElementById(zoneId);
+      if (!zone) return;
+      zone.classList.remove("charades-touch-flash");
+      void zone.offsetWidth;
+      zone.classList.add("charades-touch-flash");
+      setTimeout(() => zone.classList.remove("charades-touch-flash"), 260);
+      if (result === "correct") {
+        charadesCorrect();
+      } else {
+        charadesSkip();
+      }
+    }
+
     function toggleCharadesFullscreen() {
       const box = document.getElementById("charadesStageBox");
       if (!box) return;
@@ -1936,18 +1970,17 @@
         return;
       }
 
-      // 面朝上或面朝下：都算答對（○ +1）。
-      if (Math.abs(beta) >= 65) {
+      // 手機向左傾斜：答對；向右傾斜：答錯。上下翻面不觸發。
+      if (gamma <= -65) {
         state.charades.motionCooldownUntil = now + 950;
         state.charades.motionNeutralSince = 0;
-        showToast("📱 上下翻面 → 答對 ○ +1！");
-        charadesCorrect();
-      // 向左或向右傾斜：跳過（╳）。
-      } else if (Math.abs(gamma) >= 65) {
+        showToast("📱 向左傾斜 → 答對 ○ +1！");
+        charadesTouchAnswer("correct");
+      } else if (gamma >= 65) {
         state.charades.motionCooldownUntil = now + 950;
         state.charades.motionNeutralSince = 0;
-        showToast("📱 左右傾斜 → 跳過 ╳ 換題！");
-        charadesSkip();
+        showToast("📱 向右傾斜 → 答錯 ╳ +1！");
+        charadesTouchAnswer("wrong");
       }
     }
 
@@ -1977,7 +2010,7 @@
         window.addEventListener("deviceorientation", handleCharadesDeviceOrientation);
         renderCharadesUI();
         playTone("draw");
-        showToast("已開啟手機感應：面朝上或朝下答對 ○、左右傾斜跳過 ╳");
+        showToast("已開啟左右感應：左邊答對 ○、右邊答錯 ╳");
       } catch (e) {
         showToast("此裝置不支援或未開放翻轉感應");
       }
