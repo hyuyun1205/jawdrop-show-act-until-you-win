@@ -1,10 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>跌破「演技」</title>
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <link rel="apple-touch-icon" href="logo.jpg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     /* =======================================================================
@@ -131,6 +132,22 @@
       font-size: clamp(3.5rem, 13vw, 9rem) !important;
       line-height: 1.15 !important;
       min-height: auto !important;
+    }
+
+    @keyframes charadesTimeWarning {
+      0%, 100% { background-color: transparent; }
+      50% { background-color: rgba(184, 51, 42, 0.24); }
+    }
+
+    #view-charades.charades-time-warning {
+      animation: charadesTimeWarning 650ms ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #view-charades.charades-time-warning {
+        animation: none;
+        background-color: rgba(184, 51, 42, 0.18);
+      }
     }
   </style>
 </head>
@@ -575,7 +592,7 @@
                   type="button"
                   onclick="toggleCharadesMotionSensor()"
                   class="poster-btn rounded-xl bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-black text-[#1E1A17]"
-                  title="手機翻轉感應：面朝下答對、面朝上跳過"
+                  title="手機感應：面朝上或朝下答對、左右傾斜跳過"
                 >
                   📱 翻轉感應：關
                 </button>
@@ -1704,6 +1721,10 @@
       const remainingCount = Math.max(0, pool.length - used.length);
 
       document.getElementById("charadesTimerDisplay").textContent = state.charades.remaining;
+      document.getElementById("view-charades").classList.toggle(
+        "charades-time-warning",
+        state.charades.running && state.charades.remaining <= 10 && state.charades.remaining > 0
+      );
       document.getElementById("charadesRoundScore").textContent = state.charades.roundScore;
       const okEl = document.getElementById("charadesCorrectCount");
       const ngEl = document.getElementById("charadesWrongCount");
@@ -1891,13 +1912,12 @@
       const now = Date.now();
       if (now < state.charades.motionCooldownUntil) return;
 
-      // beta: front-to-back tilt (-180..180). Holding phone horizontally facing viewer/forehead in landscape/portrait:
-      // Let's also check accelerationIncludingGravity.z for face-down vs face-up reliability!
       const beta = typeof event.beta === "number" ? event.beta : null;
-      if (beta === null) return;
+      const gamma = typeof event.gamma === "number" ? event.gamma : null;
+      if (beta === null || gamma === null) return;
 
-      // Neutral upright/tilted-toward-player range
-      const isNeutral = Math.abs(beta) < 42;
+      // 回到接近中立位置後，才允許觸發下一次感應。
+      const isNeutral = Math.abs(beta) < 42 && Math.abs(gamma) < 42;
       if (isNeutral) {
         if (!state.charades.motionNeutralSince) {
           state.charades.motionNeutralSince = now;
@@ -1905,22 +1925,22 @@
         return;
       }
 
-      // Require returning to neutral briefly so we don't fire repeatedly
+      // 需先回到中立位置至少 350ms，避免同一姿勢連續觸發。
       if (!state.charades.motionNeutralSince || now - state.charades.motionNeutralSince < 350) {
         return;
       }
 
-      // Face-down (tilted sharply away/downward: beta >= 65 or beta <= -115) -> Correct (+1 / ○)
-      if (beta >= 65 || beta <= -115) {
+      // 面朝上或面朝下：都算答對（○ +1）。
+      if (Math.abs(beta) >= 65) {
         state.charades.motionCooldownUntil = now + 950;
         state.charades.motionNeutralSince = 0;
-        showToast("📱 面朝下 → 答對 ○ +1！");
+        showToast("📱 上下翻面 → 答對 ○ +1！");
         charadesCorrect();
-      } else if (beta <= -65) {
-        // Face-up (tilted sharply upward/back: beta <= -65) -> Skip / Miss (╳)
+      // 向左或向右傾斜：跳過（╳）。
+      } else if (Math.abs(gamma) >= 65) {
         state.charades.motionCooldownUntil = now + 950;
         state.charades.motionNeutralSince = 0;
-        showToast("📱 面朝上 → 猜不到 ╳ 換題！");
+        showToast("📱 左右傾斜 → 跳過 ╳ 換題！");
         charadesSkip();
       }
     }
@@ -1951,7 +1971,7 @@
         window.addEventListener("deviceorientation", handleCharadesDeviceOrientation);
         renderCharadesUI();
         playTone("draw");
-        showToast("已開啟翻轉感應：面朝下答對 ○、面朝上跳過 ╳");
+        showToast("已開啟手機感應：面朝上或朝下答對 ○、左右傾斜跳過 ╳");
       } catch (e) {
         showToast("此裝置不支援或未開放翻轉感應");
       }
