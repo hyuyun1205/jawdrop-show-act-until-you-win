@@ -135,18 +135,24 @@
     }
 
     @keyframes charadesTimeWarning {
-      0%, 100% { background-color: transparent; }
-      50% { background-color: rgba(184, 51, 42, 0.24); }
+      0%, 100% { background-color: rgba(184, 51, 42, 0.08); }
+      50% { background-color: rgba(184, 51, 42, 0.48); }
     }
 
-    #view-charades.charades-time-warning {
+    /* 比手畫腳倒數警示：固定在整個視窗上方閃爍，題目與答案區都會一起變紅。 */
+    #view-charades.charades-time-warning::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      pointer-events: none;
       animation: charadesTimeWarning 650ms ease-in-out infinite;
     }
 
     @media (prefers-reduced-motion: reduce) {
-      #view-charades.charades-time-warning {
+      #view-charades.charades-time-warning::after {
         animation: none;
-        background-color: rgba(184, 51, 42, 0.18);
+        background-color: rgba(184, 51, 42, 0.32);
       }
     }
   </style>
