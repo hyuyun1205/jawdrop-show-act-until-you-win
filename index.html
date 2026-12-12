@@ -2,10 +2,17 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F4EFE6" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="跌破「演技」" />
   <title>跌破「演技」</title>
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
-  <link rel="apple-touch-icon" href="logo.jpg" />
+  <link rel="shortcut icon" type="image/jpeg" href="logo.jpg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="logo.jpg" />
+  <link rel="manifest" id="pwaManifestLink" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     /* =======================================================================
@@ -25,6 +32,7 @@
 
     * {
       box-sizing: border-box;
+      touch-action: manipulation;
     }
 
     html, body {
@@ -34,6 +42,8 @@
       color: var(--ink);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
       overflow-x: hidden;
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
     }
 
     /* 細微復古印刷紙張與網點紋理 */
@@ -135,41 +145,25 @@
     }
 
     @keyframes charadesTimeWarning {
-      0%, 100% { background-color: transparent; }
-      50% { background-color: rgba(184, 51, 42, 0.24); }
+      0%, 100% { background-color: rgba(184, 51, 42, 0.08); }
+      50% { background-color: rgba(184, 51, 42, 0.48); }
     }
 
-    #view-charades.charades-time-warning {
+    /* 比手畫腳倒數警示：固定在整個視窗上方閃爍，題目與答案區都會一起變紅。 */
+    #view-charades.charades-time-warning::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      pointer-events: none;
       animation: charadesTimeWarning 650ms ease-in-out infinite;
     }
 
-    /* 比手畫腳左右半屏觸碰回饋 */
-    #charadesStageBox .charades-touch-zone {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 50%;
-      z-index: 1;
-      border: 0;
-      background: transparent;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-      transition: background-color 100ms ease;
-    }
-    #charadesStageBox #charadesLeftTouchZone { left: 0; border-radius: 1rem 0 0 1rem; }
-    #charadesStageBox #charadesRightTouchZone { right: 0; border-radius: 0 1rem 1rem 0; }
-    #charadesStageBox #charadesLeftTouchZone.charades-touch-flash { background: rgba(34, 197, 94, 0.48); }
-    #charadesStageBox #charadesRightTouchZone.charades-touch-flash { background: rgba(220, 38, 38, 0.48); }
-    #charadesStageBox #charadesCurrentCatBadge,
-    #charadesStageBox #charadesWordDisplay,
-    #charadesStageBox #charadesCircleCrossBadge { position: relative; z-index: 2; pointer-events: none; }
-
     @media (prefers-reduced-motion: reduce) {
-      #view-charades.charades-time-warning {
+      #view-charades.charades-time-warning::after {
         animation: none;
-        background-color: rgba(184, 51, 42, 0.18);
+        background-color: rgba(184, 51, 42, 0.32);
       }
-      #charadesStageBox .charades-touch-zone { transition: none; }
     }
   </style>
 </head>
@@ -608,17 +602,37 @@
             </div>
 
             <div id="charadesStageBox" class="relative mt-4 flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-[#1E1A17] bg-[#FAF6EE] px-4 py-6 sm:py-8">
-              <button id="charadesLeftTouchZone" type="button" class="charades-touch-zone" aria-label="左半邊：答對" onclick="charadesTouchAnswer('correct')"></button>
-              <button id="charadesRightTouchZone" type="button" class="charades-touch-zone" aria-label="右半邊：答錯" onclick="charadesTouchAnswer('wrong')"></button>
-              <div class="absolute right-3 top-3 z-10 flex items-center gap-1.5">
+              <!-- 左右觸控感應區（僅在開啟「左右觸控：開」時顯示與啟用，關閉時完全隱藏不觸發） -->
+              <div id="charadesTouchZones" class="pointer-events-none absolute inset-0 z-[5] hidden grid-cols-2">
                 <button
-                  id="charadesMotionBtn"
+                  id="charadesLeftTouchZone"
                   type="button"
-                  onclick="toggleCharadesMotionSensor()"
-                  class="poster-btn rounded-xl bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-black text-[#1E1A17]"
-                  title="手機左右傾斜：左邊答對、右邊答錯；也可直接觸碰題目左右半邊"
+                  onclick="handleCharadesStageSideTap('left', event)"
+                  class="pointer-events-auto flex h-full w-full items-end justify-start bg-[#1F4E5F]/[0.04] p-3 text-left transition-colors active:bg-[#1F4E5F]/20"
+                  aria-label="點擊左側螢幕答對"
                 >
-                  📱 左右感應：關
+                  <span class="rounded-lg border border-[#1E1A17]/30 bg-[#FAF6EE]/90 px-2 py-0.5 text-[11px] font-black text-[#1F4E5F]">👈 點左答對 ○</span>
+                </button>
+                <button
+                  id="charadesRightTouchZone"
+                  type="button"
+                  onclick="handleCharadesStageSideTap('right', event)"
+                  class="pointer-events-auto flex h-full w-full items-end justify-end bg-[#8C1D18]/[0.04] p-3 text-right transition-colors active:bg-[#8C1D18]/20"
+                  aria-label="點擊右側螢幕跳過"
+                >
+                  <span class="rounded-lg border border-[#1E1A17]/30 bg-[#FAF6EE]/90 px-2 py-0.5 text-[11px] font-black text-[#8C1D18]">點右跳過 ╳ 👉</span>
+                </button>
+              </div>
+
+              <div class="absolute right-3 top-3 z-20 flex items-center gap-1.5">
+                <button
+                  id="charadesTouchBtn"
+                  type="button"
+                  onclick="toggleCharadesTouchSide()"
+                  class="poster-btn rounded-xl bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-black text-[#1E1A17]"
+                  title="左右觸控螢幕：點左邊答對、點右邊跳過"
+                >
+                  👆 左右觸控：關
                 </button>
                 <button
                   id="charadesExpandBtn"
@@ -893,6 +907,60 @@
   </div>
 
   <script>
+    /* =========================================================================
+       0. Android 加主畫面 Manifest（預設圖示 logo.jpg）與防雙擊放大（iOS / Android）
+    ========================================================================= */
+    (function setupPwaManifestAndNoDoubleTapZoom() {
+      try {
+        const iconUrl = new URL("logo.jpg", window.location.href).href;
+        const manifestObj = {
+          name: "跌破「演技」",
+          short_name: "跌破「演技」",
+          start_url: window.location.href,
+          display: "standalone",
+          background_color: "#F4EFE6",
+          theme_color: "#F4EFE6",
+          icons: [
+            {
+              src: iconUrl,
+              sizes: "192x192",
+              type: "image/jpeg",
+              purpose: "any"
+            },
+            {
+              src: iconUrl,
+              sizes: "512x512",
+              type: "image/jpeg",
+              purpose: "any"
+            }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+        const manifestUrl = URL.createObjectURL(blob);
+        const linkEl = document.getElementById("pwaManifestLink");
+        if (linkEl) linkEl.href = manifestUrl;
+      } catch (e) {
+        // 忽略部分離線環境限制
+      }
+
+      // 防止 iOS Safari 與 Android 瀏覽器快速連點兩下觸發自動放大
+      let lastTouchEndTime = 0;
+      document.addEventListener(
+        "touchend",
+        function (event) {
+          const now = Date.now();
+          if (now - lastTouchEndTime <= 300) {
+            event.preventDefault();
+          }
+          lastTouchEndTime = now;
+        },
+        { passive: false }
+      );
+      document.addEventListener("dblclick", function (event) {
+        event.preventDefault();
+      });
+    })();
+
     /* =========================================================================
        1. 詞彙庫（2～6 字俐落短詞、多分類比手畫腳、一句五情台詞與情緒卡）
     ========================================================================= */
@@ -1199,9 +1267,7 @@
         roundScore: 0,
         roundMissCount: 0,
         expanded: false,
-        motionEnabled: false,
-        motionCooldownUntil: 0,
-        motionNeutralSince: 0,
+        touchSideEnabled: false,
         inspectCat: null,
         usedByCat: {
           all: [],
@@ -1759,13 +1825,18 @@
       if (expandBtn) {
         expandBtn.textContent = state.charades.expanded ? "✕ 縮小題目" : "⛶ 放大題目";
       }
-      const motionBtn = document.getElementById("charadesMotionBtn");
-      if (motionBtn) {
-        motionBtn.textContent = state.charades.motionEnabled ? "📱 左右感應：開" : "📱 左右感應：關";
-        motionBtn.classList.toggle("bg-[#C47D2B]", state.charades.motionEnabled);
-        motionBtn.classList.toggle("text-[#FAF6EE]", state.charades.motionEnabled);
-        motionBtn.classList.toggle("bg-[#F4EFE6]", !state.charades.motionEnabled);
-        motionBtn.classList.toggle("text-[#1E1A17]", !state.charades.motionEnabled);
+      const touchBtn = document.getElementById("charadesTouchBtn");
+      const touchZones = document.getElementById("charadesTouchZones");
+      if (touchBtn) {
+        touchBtn.textContent = state.charades.touchSideEnabled ? "👆 左右觸控：開" : "👆 左右觸控：關";
+        touchBtn.classList.toggle("bg-[#C47D2B]", state.charades.touchSideEnabled);
+        touchBtn.classList.toggle("text-[#FAF6EE]", state.charades.touchSideEnabled);
+        touchBtn.classList.toggle("bg-[#F4EFE6]", !state.charades.touchSideEnabled);
+        touchBtn.classList.toggle("text-[#1E1A17]", !state.charades.touchSideEnabled);
+      }
+      if (touchZones) {
+        touchZones.classList.toggle("hidden", !state.charades.touchSideEnabled);
+        touchZones.classList.toggle("grid", state.charades.touchSideEnabled);
       }
 
       document.getElementById("charadesBankCount").textContent =
@@ -1922,22 +1993,6 @@
       nextCharadesWord(true);
     }
 
-    // 左半邊觸碰＝答對；右半邊觸碰＝答錯，並短暫顯示對應顏色。
-    function charadesTouchAnswer(result) {
-      const zoneId = result === "correct" ? "charadesLeftTouchZone" : "charadesRightTouchZone";
-      const zone = document.getElementById(zoneId);
-      if (!zone) return;
-      zone.classList.remove("charades-touch-flash");
-      void zone.offsetWidth;
-      zone.classList.add("charades-touch-flash");
-      setTimeout(() => zone.classList.remove("charades-touch-flash"), 260);
-      if (result === "correct") {
-        charadesCorrect();
-      } else {
-        charadesSkip();
-      }
-    }
-
     function toggleCharadesFullscreen() {
       const box = document.getElementById("charadesStageBox");
       if (!box) return;
@@ -1947,72 +2002,28 @@
       playTone("draw");
     }
 
-    function handleCharadesDeviceOrientation(event) {
-      if (!state.charades.motionEnabled || state.view !== "charades") return;
-      const now = Date.now();
-      if (now < state.charades.motionCooldownUntil) return;
-
-      const beta = typeof event.beta === "number" ? event.beta : null;
-      const gamma = typeof event.gamma === "number" ? event.gamma : null;
-      if (beta === null || gamma === null) return;
-
-      // 回到接近中立位置後，才允許觸發下一次感應。
-      const isNeutral = Math.abs(beta) < 42 && Math.abs(gamma) < 42;
-      if (isNeutral) {
-        if (!state.charades.motionNeutralSince) {
-          state.charades.motionNeutralSince = now;
-        }
-        return;
+    function handleCharadesStageSideTap(side, event) {
+      if (event) {
+        event.stopPropagation();
       }
-
-      // 需先回到中立位置至少 350ms，避免同一姿勢連續觸發。
-      if (!state.charades.motionNeutralSince || now - state.charades.motionNeutralSince < 350) {
-        return;
-      }
-
-      // 手機向左傾斜：答對；向右傾斜：答錯。上下翻面不觸發。
-      if (gamma <= -65) {
-        state.charades.motionCooldownUntil = now + 950;
-        state.charades.motionNeutralSince = 0;
-        showToast("📱 向左傾斜 → 答對 ○ +1！");
-        charadesTouchAnswer("correct");
-      } else if (gamma >= 65) {
-        state.charades.motionCooldownUntil = now + 950;
-        state.charades.motionNeutralSince = 0;
-        showToast("📱 向右傾斜 → 答錯 ╳ +1！");
-        charadesTouchAnswer("wrong");
+      if (!state.charades.touchSideEnabled || state.view !== "charades") return;
+      if (side === "left") {
+        showToast("👈 點擊左側螢幕 → 答對 ○ +1！");
+        charadesCorrect();
+      } else if (side === "right") {
+        showToast("👉 點擊右側螢幕 → 跳過 ╳ 換題！");
+        charadesSkip();
       }
     }
 
-    async function toggleCharadesMotionSensor() {
-      if (state.charades.motionEnabled) {
-        state.charades.motionEnabled = false;
-        window.removeEventListener("deviceorientation", handleCharadesDeviceOrientation);
-        renderCharadesUI();
-        playTone("draw");
-        showToast("已關閉手機翻轉感應");
-        return;
-      }
-
-      try {
-        if (
-          typeof DeviceOrientationEvent !== "undefined" &&
-          typeof DeviceOrientationEvent.requestPermission === "function"
-        ) {
-          const perm = await DeviceOrientationEvent.requestPermission();
-          if (perm !== "granted") {
-            showToast("未取得手機動作感應權限，仍可點選下方按鍵操作");
-            return;
-          }
-        }
-        state.charades.motionEnabled = true;
-        state.charades.motionNeutralSince = Date.now();
-        window.addEventListener("deviceorientation", handleCharadesDeviceOrientation);
-        renderCharadesUI();
-        playTone("draw");
-        showToast("已開啟左右感應：左邊答對 ○、右邊答錯 ╳");
-      } catch (e) {
-        showToast("此裝置不支援或未開放翻轉感應");
+    function toggleCharadesTouchSide() {
+      state.charades.touchSideEnabled = !state.charades.touchSideEnabled;
+      renderCharadesUI();
+      playTone("draw");
+      if (state.charades.touchSideEnabled) {
+        showToast("已開啟左右觸控螢幕：點左邊答對 ○、點右邊跳過 ╳");
+      } else {
+        showToast("已關閉左右觸控螢幕功能");
       }
     }
 
